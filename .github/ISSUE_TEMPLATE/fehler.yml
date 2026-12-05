@@ -7,7 +7,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Shown at the top of the Lab Trainer, e.g. "Beta 0.5"
+      description: Shown at the top of the Lab Trainer, e.g. "Beta 0.7"
     validations:
       required: true
   - type: input

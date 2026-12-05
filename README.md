@@ -51,7 +51,7 @@ Everything you need to know for the tasks (network, users, shares) is in the VM 
 
 Extra buttons:
 - **Create doc**: writes a text for your documentation
-- **Quiz**: tests your theory knowledge
+- **Quiz**: tests your theory knowledge with 72 flashcards: a short round (10 questions) or a full test with a grade. Works on your computer too, without the VM
 - **Update**: gets the latest version of the tasks
 
 **Tip:** take a snapshot right after the installation: in VMware **VM → Snapshot → Take Snapshot**, name `Fresh`. That way you can reset the VM to fresh at any time.

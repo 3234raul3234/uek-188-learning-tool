@@ -3,6 +3,16 @@
 What changed in each version. The newest version is at the top.
 In the VM you get the latest version with the **Update** button in the Lab Trainer.
 
+## Beta 0.7 – 05.12.2026
+- **New:** 72 flashcards instead of 20, covering the whole course: VMware network modes, /26, RDP and SSH, DHCP (options, reservation, authorising), AD DS and DNS, NTFS and share permissions, disks (GPT, partitions), home folders and roaming profiles, GPOs, print server, Win+R consoles. Key terms have the German word in brackets.
+- **New:** quiz **full test** with all questions and a grade (Swiss scale). The score now counts only the first try.
+- **Fixed:** Lab 13 accepted wrong answers like `10.20.30.10` or `5100`. It now also accepts list bullets and says clearly when a line is missing.
+- **Fixed:** Lab 1 passed even if "Authenticated Users" could still change Accounting. It now checks the effective rights of Users, Authenticated Users and Everyone.
+- **Fixed:** Lab 14 counted "Write" as read + write and rejected "Print".
+- **Fixed:** Lab 10 task and check now match (all checked topics are listed, VMnet10, "printer server").
+- Scenario: VMnet10, pr-office IP, ws01 DHCP reservation, DHCP options, NetBIOS name.
+- Self-test: trick cases for labs 1, 13 and 14 must stay red.
+
 ## Beta 0.6 – 26.11.2026
 - **Easier tasks:** all 15 task texts are rewritten in simple English, with a GOAL line, numbered steps and short explanations of technical words.
 

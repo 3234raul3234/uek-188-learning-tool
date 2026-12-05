@@ -7,13 +7,14 @@ The labs take place at the (fictional) company **Hotel Vier Winde Ltd**. This pa
 |---|---|
 | Network | 172.18.20.64/26 (255.255.255.192) |
 | Gateway / firewall (OPNsense) | 172.18.20.65 – also DNS at the beginning |
-| Clients DHCP (ws01–ws50) | 172.18.20.66 – .115 |
-| Printers | 172.18.20.116 – .119 |
+| Clients DHCP (ws01–ws50) | 172.18.20.66 – .115 (ws01 = .66, reserved by its MAC address) |
+| Printers | 172.18.20.116 – .119 (pr-office = .116) |
 | Servers | 172.18.20.120 – .126 |
 | DNS and DHCP server (later) | 172.18.20.120 (titan) |
-| Domain | hoviwi.local |
+| DHCP options | 003 router = .65 · 006 DNS = .120 (titan) + 8.8.8.8 · lease 8 days |
+| Domain | hoviwi.local (NetBIOS name HOVIWI) |
 
-## Systems (VMs, network adapter intnet-lan)
+## Systems (VMs in VMware, network adapter: custom network VMnet10)
 | Name | System | IP | VM |
 |---|---|---|---|
 | titan | Windows Server 2025 Standard (Desktop) | 172.18.20.120 | 2 vCPU, 4 GB, 100 GB |
@@ -23,7 +24,8 @@ The labs take place at the (fictional) company **Hotel Vier Winde Ltd**. This pa
 
 - **titan roles:** AD DS, DNS, DHCP, File and Print Services, SNMP, Windows Server Backup
 - **ws01:** only the local Administrator account is enabled · tools: Firefox, Notepad++
-- **Printer pr-office:** HP Color LaserJet Enterprise Flow MFP X58045z, driver Universal PCL-6
+- **Printer pr-office:** HP Color LaserJet Enterprise Flow MFP X58045z, driver Universal PCL-6, added as TCP/IP device 172.18.20.116, share \\titan\pr-office
+- **OPNsense:** adapter 1 = VMnet10 (LAN, hotel network), adapter 2 = NAT (WAN, internet)
 
 ## Users
 | Department | First name | Last name | Login |

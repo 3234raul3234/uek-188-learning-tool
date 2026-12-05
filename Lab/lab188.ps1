@@ -7,6 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $script:ok = 0; $script:fail = 0
 $SID_USERS = 'S-1-5-32-545'; $SID_ADMINS = 'S-1-5-32-544'
+$SID_BROAD = $SID_USERS, 'S-1-5-11', 'S-1-1-0'  # Users, Authenticated Users, Everyone
 $SID_ME = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $docs = 'C:\UEK188\Unterlagen\Hotel Vier Winde.md'
 
@@ -20,6 +21,7 @@ function Rights($path, $sid) {
     $r = 0
     foreach ($a in (Get-Acl $path).Access) {
         if ($a.AccessControlType -ne 'Allow') { continue }
+        if ($a.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) { continue }  # applies only to children, not to this folder
         try { $s = $a.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { continue }
         if ($s -eq $sid) { $r = $r -bor [int]$a.FileSystemRights }
     }
@@ -41,9 +43,11 @@ Your folder L1\Company has 3 folders. Set these permissions:
 Step 1 - Folder "Accounting" (secret money data):
   - Turn OFF inheritance (= the folder no longer copies permissions from above).
   - Administrators: Full control
-  - You: Modify (NOT Full control)
-  - Users: no access at all
+  - You (your own account, in the VM: Administrator): Modify (NOT Full control)
+  - Users, Authenticated Users and Everyone: no access at all (remove them)
 Step 2 - Folder "Sales": Users may only READ, not write.
+         Careful: effective rights = the sum of ALL groups of a user. If "Authenticated
+         Users" may write, every user can write. Remove such entries too.
 Step 3 - Folder "All": Users may Modify.
 Step 4 - Write a small table in L1\permissions.md:
   Folder | Group | Right | Reason
@@ -179,10 +183,15 @@ GOAL: Plan the setup of 2 computers of the hotel as to-do lists.
 Step 1 - Create L10\checklist-titan.md
 Step 2 - Create L10\checklist-ws01.md
 Step 3 - Write every to-do as a checkbox line:  - [ ] what to do
-Step 4 - Think of: VM settings (RAM, CPU, network adapter), VMware Tools,
-         computer name, IP address / mask / gateway / DNS, Windows updates,
-         printer server with the share pr-office (titan), only the Administrator
-         account on ws01, programs to install, and testing at the end.
+Step 4 - Your lists must cover these topics (the check looks for them):
+  titan: RAM 4 GB, 2 CPUs, network adapter VMnet10, VMware Tools, server name,
+         static IP 172.18.20.120, subnet mask, gateway + DNS = OPNsense 172.18.20.65,
+         Windows updates, print server role, printer driver (PCL-6) and printer model,
+         share pr-office, test internet access
+  ws01:  RAM, network adapter VMnet10, VMware Tools, computer name ws01,
+         static IP in the client range (.66 - .115), subnet mask, gateway + DNS = OPNsense .65,
+         only the local Administrator account (disable the others), Firefox, Notepad++,
+         Windows updates, test internet access (ping)
 
 The check tells you which topics are still missing.
 "@
@@ -326,10 +335,10 @@ switch ($No) {
         $me = Rights $b $SID_ME
         Check 'Accounting: you have Modify' (Has $me 'Modify')
         Check 'Accounting: you do NOT have full control (least privilege)' (-not (Has $me 'FullControl')) 'Your entry: remove full control, keep Modify only'
-        Check 'Accounting: Users no access' ((Rights $b $SID_USERS) -eq 0)
+        Check 'Accounting: no access for Users, Authenticated Users or Everyone' (@($SID_BROAD | Where-Object { (Rights $b $_) -ne 0 }).Count -eq 0) 'Remove Users, Authenticated Users and Everyone from Accounting'
         $vu = Rights $v $SID_USERS
         Check 'Sales: Users read & execute' (Has $vu 'ReadAndExecute') 'Add the group "Users"'
-        Check 'Sales: Users NO write' (-not (Has $vu 'WriteData'))
+        Check 'Sales: nobody can write via Users, Authenticated Users or Everyone' (@($SID_BROAD | Where-Object { Has (Rights $v $_) 'WriteData' }).Count -eq 0) 'Effective rights = sum of all groups. Check "Authenticated Users" too: disable inheritance on Sales and remove it'
         Check 'All: Users modify' (Has (Rights $a $SID_USERS) 'Modify')
         $doc = Content 'permissions.md'
         Check 'Documentation permissions.md with all 3 folders' ($doc -match 'Accounting' -and $doc -match 'Sales' -and $doc -match 'All')
@@ -471,13 +480,13 @@ switch ($No) {
         Check 'checklist-ws01.md exists' ($ws -ne '')
         Check 'Checkboxes to tick' ($ti -match '\[ \]|\[x\]|☐' -and $ws -match '\[ \]|\[x\]|☐') "Write '- [ ] Task'"
         $items = @(
-            @('titan', $ti, 'RAM (4 GB)', '4\s*GB|4096'), @('titan', $ti, 'Processors (2 CPU)', 'Processor|CPU'), @('titan', $ti, 'Network adapter intnet-lan', 'intnet'),
+            @('titan', $ti, 'RAM (4 GB)', '4\s*GB|4096'), @('titan', $ti, 'Processors (2 CPU)', 'Processor|CPU'), @('titan', $ti, 'Network adapter VMnet10', 'VMnet|intnet'),
             @('titan', $ti, 'Guest additions / VMware Tools', 'Guest Additions|VMware Tools'), @('titan', $ti, 'Server name', 'Server ?name|Host ?name|Computer ?name|Name:\s*titan'),
             @('titan', $ti, 'Static IP', 'static|fixed'), @('titan', $ti, 'Subnet mask', 'Subnet|Mask|255\.255\.255\.192|/26'), @('titan', $ti, 'Gateway', 'Gateway|\bGW\b'), @('titan', $ti, 'DNS (OPNsense)', 'DNS'),
-            @('titan', $ti, 'Windows updates', 'Update'), @('titan', $ti, 'Role Print and Document Services', 'Print and Document|Print ?server'), @('titan', $ti, 'Printer driver (PCL-6)', 'Driver|PCL'),
+            @('titan', $ti, 'Windows updates', 'Update'), @('titan', $ti, 'Role Print and Document Services', 'Print and Document|Print(er)? ?server'), @('titan', $ti, 'Printer driver (PCL-6)', 'Driver|PCL'),
             @('titan', $ti, 'Share pr-office', 'pr-office'), @('titan', $ti, 'Test internet access', 'Internet'),
-            @('ws01', $ws, 'VM settings', 'RAM|Memory|GB'), @('ws01', $ws, 'Network adapter intnet-lan', 'intnet'), @('ws01', $ws, 'Guest additions / VMware Tools', 'Guest Additions|VMware Tools'),
-            @('ws01', $ws, 'Computer name ws01', 'ws01'), @('ws01', $ws, 'Static IP (until DHCP runs)', 'static|fixed'), @('ws01', $ws, 'DNS (OPNsense)', 'OPNsense'),
+            @('ws01', $ws, 'VM settings', 'RAM|Memory|GB'), @('ws01', $ws, 'Network adapter VMnet10', 'VMnet|intnet'), @('ws01', $ws, 'Guest additions / VMware Tools', 'Guest Additions|VMware Tools'),
+            @('ws01', $ws, 'Computer name ws01', 'ws01'), @('ws01', $ws, 'Static IP (until DHCP runs)', 'static|fixed'), @('ws01', $ws, 'DNS (OPNsense)', 'OPNsense|DNS'),
             @('ws01', $ws, 'Only the local Administrator account enabled', 'Administrator'), @('ws01', $ws, 'Disable/delete other accounts', 'disabl|delet|remov'),
             @('ws01', $ws, 'Windows updates', 'Update'), @('ws01', $ws, 'Test internet access', 'Internet|ping'),
             # values from the Hotel Vier Winde scenario
@@ -516,14 +525,16 @@ switch ($No) {
     }
     13 {
         # ignore Markdown bold; turn table rows '| key | value |' into 'key: value'
-        $lines = @(((Content 'network.md') -replace '[*_`]', '') -split '\r?\n' | ForEach-Object { ($_ -replace '^\s*\|\s*', '' -replace '\s*\|\s*$', '' -replace '\s*\|\s*', ': ').Trim() })
+        $lines = @(((Content 'network.md') -replace '[*_`]', '') -split '\r?\n' | ForEach-Object { ($_ -replace '^\s*[-+]\s+', '' -replace '^\s*\|\s*', '' -replace '\s*\|\s*$', '' -replace '\s*\|\s*', ': ').Trim() })
         Check 'network.md exists' ((Content 'network.md') -ne '')
-        # exactly one answer per question (no "512 and 510"), extra text after the value is fine (e.g. 10.20.30.0/23)
-        function Answer($key, $value) { $hit = @($lines | Where-Object { $_ -match "^$([regex]::Escape($key))\s*:" }); $hit.Count -eq 1 -and $hit[0] -match ":\s*$([regex]::Escape($value))(?![\d.]\d)" }
+        # exactly one answer per question (no "512 and 510"); extra text after the value is fine (e.g. 10.20.30.0/23), more digits are not (10.20.30.10)
+        function Hits($key) { @($lines | Where-Object { $_ -match "^$([regex]::Escape($key))\s*:" }) }
+        function Answer($key, $value) { $hit = @(Hits $key); $hit.Count -eq 1 -and $hit[0] -match ":\s*$([regex]::Escape($value))(?!\.?\d)" }
+        function Hint13($key, $calc) { $n = @(Hits $key).Count; if ($n -eq 0) { "Line '$key`: ...' not found. Write the key exactly like in the task" } elseif ($n -gt 1) { 'Answer each question only once' } else { $calc } }
         $should = [ordered]@{ 'Subnet mask' = '255.255.254.0'; 'Network address' = '10.20.30.0'; 'Broadcast' = '10.20.31.255'; 'First host' = '10.20.30.1'; 'Last host' = '10.20.31.254'; 'Number of hosts' = '510'; 'Hotel DHCP addresses' = '50' }
         $hints = @{ 'Subnet mask' = '/23 = 23 ones'; 'Broadcast' = '/23 covers 2 x 256 addresses'; 'Number of hosts' = '2^(32-23) - 2'; 'Hotel DHCP addresses' = 'From 66 to 115, both included' }
-        foreach ($k in $should.Keys) { Check "$k = ?" (Answer $k $should[$k]) $(if ($hints[$k]) { $hints[$k] } else { 'One line per question, value right after the colon' }) }
-        Check '172.18.20.130 in hotel network = ?' (Answer '172.18.20.130 in hotel network' 'No') '/26 = 64 addresses starting at .64'
+        foreach ($k in $should.Keys) { Check "$k = ?" (Answer $k $should[$k]) (Hint13 $k $(if ($hints[$k]) { $hints[$k] } else { 'Check your calculation' })) }
+        Check '172.18.20.130 in hotel network = ?' (Answer '172.18.20.130 in hotel network' 'No') (Hint13 '172.18.20.130 in hotel network' '/26 = 64 addresses starting at .64')
     }
     14 {
         $csv = Join-Path $dir 'permissions.csv'
@@ -535,15 +546,15 @@ switch ($No) {
                 'hall' = 'MG AD FO BO CO TE'; 'bar' = 'MG AD FO BO FB CO TE'; 'meetings' = 'MG AD FO BO CO TE'; 'offices' = 'MG AD FO BO CO TE'; 'pr-office' = 'MG AD FO BO FB CO HK TE'
             }
             function Dept($d) { switch -Regex ($d.Trim()) { '^MG$|Manage' { 'MG' } '^AD$|Admin' { 'AD' } '^FO$|Front' { 'FO' } '^BO$|Back' { 'BO' } '^FB$|Food|F&B' { 'FB' } '^CO$|Conv' { 'CO' } '^HK$|House' { 'HK' } '^TE$|Tech' { 'TE' } } }
-            # normalise right: 'R,W' / 'R/W' / 'rw' -> 'RW'; lines with '-' or empty do not count
-            function Right($r) { -join (($r.ToUpper() -replace '[^RWP]', '').ToCharArray() | Sort-Object -Unique) }
+            # normalise right: 'R,W' / 'R/W' / 'Read, Write' -> 'RW', 'Print' -> 'P' ('Write' alone stays 'W'); lines with '-' or empty do not count
+            function Right($r) { $u = "$r".ToUpper() -replace 'READ', 'R' -replace 'WRITE', 'W' -replace 'PRINT', 'P'; -join (($u -replace '[^RWP]', '').ToCharArray() | Sort-Object -Unique) }
             $is = @(ReadCsv $csv | Where-Object { (Right $_.Right) } | ForEach-Object { "$($_.Share.Trim().ToLower())|$(Dept $_.Department)|$(Right $_.Right)" })
             foreach ($f in $matrix.Keys) {
                 $r = if ($f -eq 'pr-office') { 'P' } else { 'RW' }
                 $shouldF = @($matrix[$f].Split(' ') | ForEach-Object { "$f|$_|$r" })
                 $isF = @($is | Where-Object { $_ -like "$f|*" })
                 $match = (@($shouldF | Where-Object { $isF -notcontains $_ }).Count -eq 0) -and (@($isF | Where-Object { $shouldF -notcontains $_ }).Count -eq 0)
-                Check "Share $f" $match 'Compare line by line with the table in Unterlagen\Hotel Vier Winde.md'
+                Check "Share $f" $match 'Compare line by line with the table in Unterlagen\Hotel Vier Winde.md. Write the right in quotes ("R,W"), otherwise the comma splits the column'
             }
         }
         $n = Content 'notes.md'

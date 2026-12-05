@@ -1,5 +1,5 @@
 ﻿# Window for lab188.ps1: choose, start, open folder, check
-$version = 'Beta 0.6'  # increase with every change and add to CHANGELOG.md
+$version = 'Beta 0.7'  # increase with every change and add to CHANGELOG.md
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 $lab = Join-Path $PSScriptRoot 'lab188.ps1'
@@ -117,11 +117,14 @@ function Quiz {
     New-Item -ItemType Directory $root -Force | Out-Null
     $stat = @{}; if (Test-Path $statFile) { Import-Csv $statFile | Where-Object Question | ForEach-Object { $stat[$_.Question] = [pscustomobject]@{ Question = $_.Question; Right = [int]$_.Right; Wrong = [int]$_.Wrong } } }
     foreach ($k in $cards) { if (-not $stat[$k.Q]) { $stat[$k.Q] = [pscustomobject]@{ Question = $k.Q; Right = 0; Wrong = 0 } } }
+    $mode = [Windows.Forms.MessageBox]::Show("Full test with all $($cards.Count) questions and a grade?`n`nYes = full test   ·   No = short round (10 questions)", 'Quiz', 'YesNoCancel', 'Question')
+    if ($mode -eq 'Cancel') { return }
+    $full = $mode -eq 'Yes'
     $round = New-Object Collections.ArrayList
-    $cards | Sort-Object { $stat[$_.Q].Wrong - $stat[$_.Q].Right }, { Get-Random } -Descending | Select-Object -First 10 | ForEach-Object { [void]$round.Add($_) }
-    $q = @{ i = 0; right = 0; again = @{} }
+    $cards | Sort-Object { $stat[$_.Q].Wrong - $stat[$_.Q].Right }, { Get-Random } -Descending | Select-Object -First $(if ($full) { $cards.Count } else { 10 }) | ForEach-Object { [void]$round.Add($_) }
+    $q = @{ i = 0; right = 0; seen = @{}; again = @{}; total = $round.Count; full = $full }  # right = known at the first try
 
-    $qf = New-Object Windows.Forms.Form -Property @{ Text = 'Quiz UEK 188'; Size = '760,520'; StartPosition = 'CenterParent'; BackColor = 'White'; Font = (F 11); FormBorderStyle = 'FixedDialog'; MaximizeBox = $false }
+    $qf = New-Object Windows.Forms.Form -Property @{ Text = $(if ($full) { 'Quiz UEK 188 – full test' } else { 'Quiz UEK 188' }); Size = '760,520'; StartPosition = 'CenterParent'; BackColor = 'White'; Font = (F 11); FormBorderStyle = 'FixedDialog'; MaximizeBox = $false }
     $state = New-Object Windows.Forms.Label -Property @{ Location = '30,20'; Size = '680,24'; ForeColor = $grey; Font = (F 10 'Bold') }
     $question = New-Object Windows.Forms.Label -Property @{ Location = '30,50'; Size = '680,90'; Font = (F 15 'Bold'); ForeColor = $dark }
     $answer = New-Object Windows.Forms.Label -Property @{ Location = '30,150'; Size = '680,220'; Font = (F 11); ForeColor = (C '#374151'); BackColor = (C '#F0FDF4'); Padding = '12,12,12,12'; Visible = $false }
@@ -133,7 +136,9 @@ function Quiz {
     $next = {
         if ($q.i -ge $round.Count) {
             $stat.Values | Export-Csv $statFile -NoTypeInformation -Encoding UTF8
-            Message "Done! You knew $($q.right) of $($round.Count) answers.`n`nWhat you didn't know comes first in the next quiz."
+            $msg = "Done! You knew $($q.right) of $($q.total) answers at the first try."
+            if ($q.full) { $msg += "`nGrade: $([math]::Round(5 * $q.right / $q.total + 1, 1))  (Swiss scale, 6 = best)" }
+            Message "$msg`n`nWhat you didn't know comes first in the next quiz."
             $qf.Close(); return
         }
         $state.Text = "Question $($q.i + 1) of $($round.Count)   ·   $($q.right) known"
@@ -141,10 +146,10 @@ function Quiz {
         $answer.Visible = $false; $show.Visible = $true; $yes.Visible = $false; $no.Visible = $false
     }
     $show.Add_Click({ $answer.Visible = $true; $show.Visible = $false; $yes.Visible = $true; $no.Visible = $true })
-    $yes.Add_Click({ $stat[$round[$q.i].Q].Right++; $q.right++; $q.i++; & $next })
+    $yes.Add_Click({ $k = $round[$q.i]; $stat[$k.Q].Right++; if (-not $q.seen[$k.Q]) { $q.right++ }; $q.seen[$k.Q] = $true; $q.i++; & $next })
     $no.Add_Click({
-            $k = $round[$q.i]; $stat[$k.Q].Wrong++
-            if (-not $q.again[$k.Q]) { $q.again[$k.Q] = $true; [void]$round.Add($k) }  # once more at the end of the round
+            $k = $round[$q.i]; $stat[$k.Q].Wrong++; $q.seen[$k.Q] = $true
+            if (-not $q.full -and -not $q.again[$k.Q]) { $q.again[$k.Q] = $true; [void]$round.Add($k) }  # short round: once more at the end
             $q.i++; & $next
         })
     & $next

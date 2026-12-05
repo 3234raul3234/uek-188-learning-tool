@@ -15,7 +15,9 @@ $solution = @{
         $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; $b = "$L\L1\Company\Accounting"
         icacls $b /inheritance:d | Out-Null; icacls $b /remove:g "*$me" | Out-Null
         icacls $b /grant "*${me}:(OI)(CI)M" | Out-Null; icacls $b /grant '*S-1-5-32-544:(OI)(CI)F' | Out-Null
-        icacls "$L\L1\Company\Sales" /grant '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+        $s = "$L\L1\Company\Sales"; icacls $s /inheritance:d | Out-Null
+        foreach ($sid in '*S-1-5-32-545', '*S-1-5-11', '*S-1-1-0') { icacls $b /remove:g $sid | Out-Null; icacls $s /remove:g $sid | Out-Null }  # broad groups (in the VM inherited from C:\)
+        icacls $s /grant '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
         icacls "$L\L1\Company\All" /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
         Write-Lab 'L1\permissions.md' '| Accounting | Sales | All |'
     }
@@ -125,6 +127,13 @@ Nico;Berger;nicber;Technical
     }
 }
 
+# Trick cases: after the model solution these wrong changes must turn the lab red again
+$trick = @{
+    1  = { icacls "$L\L1\Company\Accounting" /grant '*S-1-5-11:(OI)(CI)M' | Out-Null }  # Authenticated Users may still change Accounting
+    13 = { (Get-Content "$L\L13\network.md") -replace '^First host: 10\.20\.30\.1$', 'First host: 10.20.30.10' | Set-Content "$L\L13\network.md" }  # one digit too many
+    14 = { Add-Content "$L\L14\permissions.csv" '"Exchange","Management","Write"' }  # 'Write' alone is not 'R,W'
+}
+
 $all = if ($Only) { $Only } else { 1..15 }
 $failed = 0
 foreach ($n in $all) {
@@ -138,9 +147,11 @@ foreach ($n in $all) {
     $out = Lab check $n
     $solved = [bool]($out -match 'Lab passed')
     if ($n -eq 12) { Unregister-ScheduledTask Lab188-Monitor -Confirm:$false -ErrorAction SilentlyContinue }
-    $ok = $unsolved -and $solved
+    $tricked = $true
+    if ($trick[$n]) { & $trick[$n]; $tricked = -not ((Lab check $n) -match 'Lab passed') }
+    $ok = $unsolved -and $solved -and $tricked
     if (-not $ok) { $failed++ }
-    Write-Host ("Lab {0,2}: unsolved red={1,-5} solved green={2,-5} {3}" -f $n, $unsolved, $solved, $(if ($ok) { 'OK' } else { 'FAILED' })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
+    Write-Host ("Lab {0,2}: unsolved red={1,-5} solved green={2,-5} trick red={3,-5} {4}" -f $n, $unsolved, $solved, $(if ($trick[$n]) { $tricked } else { '-' }), $(if ($ok) { 'OK' } else { 'FAILED' })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
     if (-not $solved) { $out | Where-Object { $_ -match '^\[X\]|Hint|Exception|Error' } | ForEach-Object { "         $_" } }
 }
 Remove-Item $L -Recurse -Force -ErrorAction SilentlyContinue
